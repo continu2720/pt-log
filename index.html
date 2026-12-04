@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#dbebff">
+  <meta name="color-scheme" content="light">
+  <meta name="application-name" content="PT 기록">
+  <meta name="description" content="트레이너가 회원별 운동 지도 내용을 스마트폰으로 기록하고 카톡 형식 그대로 보내는 무료 웹앱(PWA)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PT 기록">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PT 기록">
+  <meta property="og:title" content="PT 기록 — 트레이너용 운동 지도 기록">
+  <meta property="og:description" content="회원별 PT 운동 기록·변화 그래프·카톡 전송을 폰에서 바로 쓰는 무료 웹앱">
+  <meta property="og:url" content="https://pt-log.pages.dev/">
+  <link rel="canonical" href="https://pt-log.pages.dev/">
+  <title>PT 기록 — 트레이너용 운동 지도 기록</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "PT 기록",
+    "alternateName": ["PT 기록 앱", "pt-log"],
+    "url": "https://pt-log.pages.dev/"
+  }
+  </script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <!-- 색 테마 층(연파랑): style.css 위에 덮어쓴다. "화면 테마"에서 기본을 고르면 끈다 (ptlog.theme) -->
+  <link rel="stylesheet" href="theme-sky.css" id="theme-sky">
+  <script>
+    try {
+      // 테마 목록·상단바 색은 js/app.js 의 THEMES 와 맞춘다
+      if (localStorage.getItem('ptlog.theme') === 'classic') {
+        document.getElementById('theme-sky').media = 'not all';
+        document.querySelector('meta[name=theme-color]').content = '#1f6feb';
+      }
+    } catch (e) { /* 저장소를 못 읽으면 연파랑 */ }
+  </script>
+</head>
+<body>
+  <div id="save-banner" class="save-banner" hidden></div>
+  <main id="app"></main>
+  <div id="toast" role="status"></div>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('app').innerHTML =
+        '<section class="card"><h2>파일로 직접 열면 동작하지 않습니다</h2>' +
+        '<p>배포된 웹 주소로 열거나, 로컬 웹 서버(예: <code>npx http-server</code> 또는 ' +
+        '<code>python -m http.server</code>)로 실행해 여세요.</p></section>';
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

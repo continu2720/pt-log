@@ -1,0 +1,215 @@
+/*
+ * 색 테마 층(연파랑). style.css(기본) 위에 덮어쓴다. 이 파일을 끄면 기본 화면 그대로다.
+ * 홈·백업 화면의 "화면 색"에서 연파랑 / 기본을 고른다.
+ * 크기·배치(터치 영역 44px, 360px 세트 줄 grid)는 바꾸지 않고 색·모서리·그림자·글꼴만 바꾼다.
+ * 글자 대비는 WCAG AA(4.5:1) 이상: --primary 위 흰 글자, 흰 바탕·--bg·--top 위 --sub·--primary-dark.
+ * 저가 폰 스크롤 성능을 위해 backdrop-filter(배경 흐림)는 쓰지 않는다.
+ */
+:root {
+  --bg: #f2f7ff;
+  --card: #fff;
+  --text: #1b2433;
+  --sub: #55657d;        /* 흰 바탕 5.9:1, --bg 5.5:1 */
+  --line: #dbe6f6;
+  --line-soft: #edf2fa;  /* 목록 구분선 */
+  --primary: #226ee0;    /* 흰 글자 4.8:1 */
+  --primary-dark: #1a5fc4;
+  --soft: #e2eeff;       /* 보조 버튼·칩 바탕 */
+  --soft-line: #b7d2f9;
+  --strong-soft: #cfe0fd; /* 세트 추가처럼 자주 누르는 보조 버튼 */
+  --tint: #f4f8ff;       /* 아주 옅은 바탕 (편집 영역·미리보기) */
+  --tint-input: #f7faff; /* 숫자 입력칸 */
+  --top: #e3efff;        /* 화면 위쪽 그라데이션 시작 */
+  --bar-from: #dbebff;
+  --bar-to: #e8f0ff;
+  --bar-line: #cfe1fb;
+  --dash: #9fc0f0;
+  --glow: rgba(34, 110, 224, .25);
+  --ring: rgba(34, 110, 224, .16);
+  --danger: #cf342a;     /* 흰 바탕 5.0:1 */
+  --radius: 16px;
+  --shadow: 0 2px 10px rgba(34, 110, 224, .07);
+}
+
+/*
+ * 글꼴: 프리젠테이션(Freesentation, 공식 저장소 Freesentation/freesentation, SIL OFL 1.1).
+ * 공식 Freesentation.css 의 jsDelivr WOFF2 CDN 을 고정 커밋(98f6b84)으로 불러온다 (실제 쓰는 굵기 400·500·600·700 만 지연 로드).
+ * 받기 전이나 오프라인 첫 방문 시에는 시스템 글꼴로 먼저 보여 준다(swap). 한 번 받으면 sw.js 가 별도 폰트 캐시에 유지한다.
+ * 연파랑 테마 층에 두어 "기본" 화면은 시스템 글꼴 그대로다.
+ */
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-1Thin.woff2") format("woff2");
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-2ExtraLight.woff2") format("woff2");
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-3Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-4Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-5Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-6SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-7Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-8ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Freesentation";
+  src: url("https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/Freesentation-9Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+body {
+  background: linear-gradient(180deg, var(--top) 0, var(--bg) 220px) no-repeat, var(--bg);
+  font-family: "Freesentation", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+}
+
+/* 상단 바: 옅은 그라데이션, 제목은 진한 주색 */
+.bar {
+  background: linear-gradient(135deg, var(--bar-from), var(--bar-to));
+  border-bottom: 1px solid var(--bar-line);
+}
+.bar h1 { color: var(--primary-dark); font-weight: 700; letter-spacing: -.2px; }
+.bar .back { color: var(--primary-dark); }
+.bar .total { background: #fff; color: var(--primary-dark); padding: 4px 12px; border-radius: 999px; font-size: 15px; box-shadow: var(--shadow); white-space: nowrap; flex-shrink: 0; }
+
+/* 입력: 테두리를 연하게, 포커스는 주색 테두리 + 옅은 링 (iOS 15의 outline은 둥근 모서리를 따르지 않아 box-shadow로) */
+input, select, textarea { border-color: var(--line); border-radius: 12px; }
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid transparent; /* 고대비 모드에서는 보이게 남긴다 */
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary), 0 0 0 4px var(--ring);
+}
+input::placeholder, textarea::placeholder { color: #63738a; }
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+input[type="checkbox"] { accent-color: var(--primary); }
+
+/* 버튼: 보조는 옅은 바탕 + 테두리 + 진한 글씨, 주 버튼은 주색, 고스트는 투명 */
+button, .button { border-radius: 12px; border-color: var(--soft-line); background: var(--soft); color: var(--primary-dark); font-weight: 600; }
+.primary { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 4px 12px var(--glow); }
+.primary:active { background: var(--primary-dark); }
+.danger { background: #fff; color: var(--danger); border-color: #e6918b; }
+.ghost { background: transparent; border-color: transparent; color: var(--primary-dark); font-weight: 500; }
+.danger-text { color: var(--danger); }
+.add { background: #fff; border: 1.5px dashed var(--dash); color: var(--primary-dark); }
+.add.add-set { background: var(--strong-soft); border: 1.5px solid var(--soft-line); }
+button:focus-visible, .button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--primary-dark); outline-offset: 2px; }
+
+/* 홈 메뉴 타일 */
+.menu a, .menu button { background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+
+/* 목록 */
+.list { border-color: var(--line); box-shadow: var(--shadow); }
+.list li + li { border-top-color: var(--line-soft); }
+.list a strong { color: var(--text); }
+.list .edit { background: var(--tint); }
+.list a:active, .menu a:active, .menu button:active { background: var(--soft); }
+
+/* 칩 */
+.chip { background: #fff; color: var(--primary-dark); border: 1px solid var(--soft-line); font-weight: 600; box-shadow: var(--shadow); }
+.chip.ghost { background: transparent; color: var(--sub); border: 1px dashed var(--soft-line); font-weight: 500; box-shadow: none; }
+
+/* 운동 카드 */
+.card { border-color: var(--line); box-shadow: var(--shadow); }
+.card-head .no { color: var(--primary-dark); }
+.card-head .sets { background: var(--soft); color: var(--primary-dark); padding: 4px 10px; border-radius: 999px; font-size: 14px; border: 1px solid var(--soft-line); }
+.label-row input { background: var(--tint); color: var(--text); }
+
+/* 세트 줄: 숫자 칸은 옅은 바탕, 세트 수는 진한 주색 굵은 숫자. ± 버튼은 44px 그대로 */
+.group-head { color: var(--sub); }
+.group-row input { background: var(--tint-input); }
+.step { background: var(--soft); border-radius: 12px; }
+.step button { background: #fff; border-color: var(--soft-line); }
+.step .marks { color: var(--primary-dark); }
+.group-row .more { background: transparent; border-color: transparent; }
+
+/* 자동완성 */
+.ac-list { border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(26, 40, 80, .16); }
+.ac-list button { background: #fff; color: var(--text); font-weight: 500; border-bottom-color: var(--line-soft); }
+.ac-list button:active { background: var(--soft); }
+
+/* 카톡 미리보기 */
+.preview { background: var(--tint); border: 1px solid var(--bar-line); }
+
+.warn { border-radius: 12px; }
+details summary { color: var(--primary-dark); }
+details.warn summary { color: #8a4b00; font-weight: 600; } /* 노란 경고 상자 안은 갈색 */
+
+/* 하단 고정 버튼 */
+.sticky {
+  background: rgba(255, 255, 255, .96);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -2px 10px rgba(26, 40, 80, .06);
+}
+
+#toast { background: #1f2d45; }
+code { background: var(--soft); }
+
+/* 회원 홈 (요약 / 운동별 변화 / 운동 상세) */
+.tabs { border-color: var(--line); box-shadow: var(--shadow); }
+.tabs a, .tabs button { background: transparent; color: var(--sub); border: 0; }
+.tabs a.on, .tabs button.on { background: var(--primary); color: #fff; box-shadow: 0 4px 12px var(--glow); }
+.summary { border-color: var(--line); box-shadow: var(--shadow); background: linear-gradient(135deg, #fff, var(--tint)); }
+.summary a { color: var(--primary-dark); font-weight: 600; }
+.chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.badge { background: #eef2f8; color: #46566e; }
+.badge.reps { background: var(--soft); color: var(--primary-dark); }
+.trio > div { border-color: var(--line); box-shadow: var(--shadow); }
+.trio strong { color: var(--primary-dark); }
+.prev-hint { color: var(--primary-dark); background: var(--tint); border-radius: 8px; padding: 4px 8px; margin: -2px 0 0; }
+.rename-box { border-color: var(--soft-line); background: linear-gradient(180deg, #fff, var(--tint)); }
+.rename-box .rename-label { color: var(--primary-dark); }
+.bar .bar-action { background: #fff; color: var(--primary-dark); border: 1px solid var(--soft-line); border-radius: 999px; padding: 4px 12px; min-height: 34px; font-size: 14px; box-shadow: var(--shadow); }
+.bar .theme-toggle { padding: 4px; min-width: 34px; }
+.app-footer { border-top-color: var(--line-soft); }
+.help-card h2 { color: var(--primary-dark); }
+.visit-badge { background: var(--soft); color: var(--primary-dark); }
+.visit-badge.stale { background: #fff1d6; color: #8a4b00; }
+.memo-card { background: linear-gradient(180deg, #fff, var(--tint)); border-color: var(--soft-line); }
+.memo-label { color: var(--primary-dark); }
+.card.collapsed { background: linear-gradient(135deg, #fff, var(--tint)); }
+.collapse-summary { background: transparent; border: 0; color: var(--text); }
+.confirm-card { border-color: var(--line); }
+.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: 0 4px 12px rgba(207, 52, 42, .22); }
