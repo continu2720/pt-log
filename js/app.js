@@ -249,6 +249,12 @@ function migrate(d) {
   let changed = false;
   if (!d.seeded) {
     d.exercises.push(...core.DEFAULT_EXERCISES.map((name) => ({ id: core.uid(), name, cues: [] })));
+    // 처음 방문한 빈 상태에만 체험용 샘플 회원(홍길동)을 1회 넣어 준다 (지운 뒤에는 다시 생기지 않는다)
+    if (!d.members.length && !d.sessions.length) {
+      const demo = core.createDemoData();
+      d.members.push(demo.member);
+      d.sessions.push(...demo.sessions);
+    }
     d.seeded = true;
     changed = true;
   }
@@ -470,7 +476,8 @@ function homeView() {
 
   const lastBk = getLastBackup();
   const bkDays = lastBk ? daysSince(lastBk) : null;
-  const needBk = db.sessions.length > 0 && (bkDays == null || bkDays >= BACKUP_REMIND_DAYS);
+  const hasRealSessions = db.sessions.some((s) => s.memberId !== core.DEMO_MEMBER_ID);
+  const needBk = hasRealSessions && (bkDays == null || bkDays >= BACKUP_REMIND_DAYS);
 
   show(
     bar('PT 기록', null,
@@ -1458,9 +1465,10 @@ function backupView() {
 
   const lastBk = getLastBackup();
   const bkDays = lastBk ? daysSince(lastBk) : null;
+  const hasRealSessions = db.sessions.some((s) => s.memberId !== core.DEMO_MEMBER_ID);
   const bkLine = lastBk
     ? `마지막 백업: ${agoText(bkDays)} (${lastBk})${bkDays >= BACKUP_REMIND_DAYS ? ' · 백업을 권장합니다' : ''}`
-    : (db.sessions.length ? '아직 백업하지 않았습니다. 기록 보호를 위해 한 번 백업해 두세요.' : '');
+    : (hasRealSessions ? '아직 백업하지 않았습니다. 기록 보호를 위해 한 번 백업해 두세요.' : '');
 
   const backupBtn = loadError
     ? (rawBackupText != null

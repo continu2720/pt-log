@@ -8,6 +8,53 @@
 /** 운동 타입(기록의 부위 칩) 기본값. 화면에서 추가·수정·삭제·순서 변경할 수 있다 (db.parts) */
 export const DEFAULT_PARTS = ['하체', '상체'];
 
+export const DEMO_MEMBER_ID = 'demo_hong';
+
+/**
+ * 첫 방문 체험용 샘플 회원(홍길동)과 3회 기록을 만든다.
+ * 11/2(5) → 11/4(10) → 11/10(15): 스쿼트(중량 5·10·15 × 12회 × 3세트), 레그 레이즈(무중량 5·10·15회 × 3세트).
+ */
+export function createDemoData(ref = new Date()) {
+  const now = ref.getTime();
+  const member = {
+    id: DEMO_MEMBER_ID,
+    name: '홍길동',
+    createdAt: now,
+    memo: '체험용 샘플 회원입니다. 요약·그래프·기록 편집을 눌러 보신 뒤, 필요 없으면 회원 삭제를 눌러 지워 주세요.',
+  };
+  const plan = [
+    { day: 2, val: '5' },
+    { day: 4, val: '10' },
+    { day: 10, val: '15' },
+  ];
+  const sessions = plan.map(({ day, val }, i) => ({
+    id: `demo_hong_11_${day}`,
+    memberId: DEMO_MEMBER_ID,
+    date: resolveDate(11, day, ref),
+    title: '하체',
+    tag: '',
+    memo: '',
+    exercises: [
+      {
+        name: '스쿼트',
+        tag: '',
+        cues: ['허리 중립 유지, 무릎이 안쪽으로 모이지 않게'],
+        memo: '',
+        groups: [{ weight: val, reps: '12', sets: 3, note: '' }],
+      },
+      {
+        name: '레그 레이즈',
+        tag: '',
+        cues: ['허리가 바닥에서 뜨지 않게 복부 힘 유지'],
+        memo: '',
+        groups: [{ weight: '', reps: val, sets: 3, note: '' }],
+      },
+    ],
+    updatedAt: now + i,
+  }));
+  return { member, sessions };
+}
+
 /** 운동 타입 목록 정리: 문자열만, 앞뒤 공백 제거, 빈 것·중복(normName) 제거. 형식이 틀리면 기본값 */
 export function cleanParts(list) {
   if (!Array.isArray(list)) return [...DEFAULT_PARTS];
