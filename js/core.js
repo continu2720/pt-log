@@ -483,6 +483,131 @@ export function toStoredSession(ps, memberId, date) {
   return s;
 }
 
+// ---------- 카카오톡 대화 내보내기 파일 ----------
+// 카톡 "대화 내보내기"(대화 내용 저장) 파일 전체를 받아, 운동 기록 메시지만 골라 parseMessages로 읽는다.
+// 지원 형식:
+//   PC:      "--------------- 2026년 3월 5일 목요일 ---------------" / "[이름] [오후 7:30] 내용"
+//   안드로이드: "2026년 3월 5일 목요일" / "2026년 3월 5일 오후 7:30, 이름 : 내용"
+//   아이폰:   "2026년 3월 5일 목요일" / "2026. 3. 5. 오후 7:30, 이름 : 내용"
+// 메시지 머리줄이 아닌 줄은 앞 메시지에 이어지는 줄이다 (여러 줄 메시지).
+
+const KAKAO_TITLE_RE = /^(.+?)\s*님과\s*카카오톡\s*대화$/;
+const KAKAO_DAY_RE = /^-*\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*\S*요일\s*-*$/;
+const KAKAO_PC_RE = /^\[([^\]]+)\]\s*\[(?:(오전|오후)\s*)?(\d{1,2}):(\d{2})\]\s?(.*)$/;
+const KAKAO_MOBILE_HEAD = '^(\\d{4})(?:년\\s*|\\.\\s*)(\\d{1,2})(?:월\\s*|\\.\\s*)(\\d{1,2})(?:일|\\.)\\s*(?:(오전|오후)\\s*)?(\\d{1,2}):(\\d{2}),?\\s*';
+const KAKAO_MOBILE_RE = new RegExp(`${KAKAO_MOBILE_HEAD}(.+?)\\s:\\s(.*)$`);
+// 들어옴·나감 같은 시스템 줄 (보낸 사람 없음): 메시지를 끝내기만 한다
+const KAKAO_MOBILE_SYS_RE = new RegExp(KAKAO_MOBILE_HEAD);
+
+const to24 = (ampm, h) => (ampm === '오후' ? (h % 12) + 12 : ampm === '오전' ? h % 12 : h);
+const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+
+/** 카톡 대화 내보내기(또는 PC에서 여러 메시지를 복사한) 글인지. 메시지 머리줄이 하나라도 있으면 대화로 본다 */
+export function isKakaoChat(text) {
+  for (const raw of String(text ?? '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (KAKAO_TITLE_RE.test(line) || KAKAO_PC_RE.test(line) || KAKAO_MOBILE_RE.test(line)) return true;
+  }
+  return false;
+}
+
+/**
+ * 카톡 대화 글 → 메시지 목록.
+ * @returns {{room: string, messages: Array<{date: string|null, time: string, sender: string, text: string}>}}
+ *   date는 'YYYY-MM-DD'(날짜 구분선이 없던 부분은 null), time은 'HH:MM'(24시간)
+ */
+export function parseKakaoChat(text) {
+  const messages = [];
+  let room = '';
+  let day = null;
+  let cur = null;
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  for (const raw of lines) {
+    const line = raw.trim();
+    let m;
+    if (!messages.length && !room && (m = line.match(KAKAO_TITLE_RE))) { room = m[1].trim(); continue; }
+    if ((m = line.match(KAKAO_PC_RE))) {
+      const h = to24(m[2], +m[3]);
+      cur = { date: day, time: `${pad(h)}:${m[4]}`, sender: m[1].trim(), lines: [m[5]] };
+      messages.push(cur);
+      continue;
+    }
+    if ((m = line.match(KAKAO_MOBILE_RE))) {
+      day = ymd(+m[1], +m[2], +m[3]);
+      const h = to24(m[4], +m[5]);
+      cur = { date: day, time: `${pad(h)}:${m[6]}`, sender: m[7].trim(), lines: [m[8]] };
+      messages.push(cur);
+      continue;
+    }
+    if ((m = line.match(KAKAO_DAY_RE))) {
+      day = ymd(+m[1], +m[2], +m[3]);
+      cur = null;
+      continue;
+    }
+    if (KAKAO_MOBILE_SYS_RE.test(line)) { cur = null; continue; }
+    if (cur) cur.lines.push(raw.replace(/\s+$/, ''));
+    // 첫 메시지 전의 줄("저장한 날짜 : ..." 등)과 시스템 줄 뒤의 줄은 버린다
+  }
+  return {
+    room,
+    messages: messages.map(({ lines: ls, ...rest }) => ({ ...rest, text: ls.join('\n').replace(/\n+$/, '') })),
+  };
+}
+
+/** 운동 기록으로 볼 세션: 운동이 하나 이상 있고, 그중 하나라도 세트·라벨 줄이 있다 ("3/7 오후 2시로 변경할게요" 같은 대화 제외) */
+const isRecord = (ps) => ps.exercises.length > 0 && ps.exercises.some((pe) => pe.groups.length > 0);
+
+/**
+ * 카톡 대화 글에서 운동 기록 메시지만 골라 세션 목록으로 만든다.
+ * 연도는 메시지를 보낸 날짜를 기준일로 정한다 (1/2에 보낸 "12/30 하체" → 전년도 12/30).
+ * 날짜 줄이 없는 기록 메시지는 보낸 날짜의 기록으로 보고 경고한다.
+ * 같은 날짜·부위 기록이 여러 번 있으면 마지막 메시지(고쳐 다시 보낸 것)를 쓴다.
+ * @param {string} text
+ * @param {Date} ref 날짜 구분선이 없을 때 쓸 기준일
+ * @returns {{room: string, messageCount: number, senders: string[], sessions: Array, warnings: string[]}}
+ *   sessions의 각 항목은 parseMessages 결과에 date(YYYY-MM-DD)·sender·sentAt이 더해진 것
+ */
+export function parseKakaoExport(text, ref = new Date()) {
+  const chat = parseKakaoChat(text);
+  const warnings = [];
+  const found = [];
+  for (const msg of chat.messages) {
+    if (!msg.text.trim()) continue;
+    const msgRef = msg.date ? new Date(+msg.date.slice(0, 4), +msg.date.slice(5, 7) - 1, +msg.date.slice(8, 10)) : ref;
+    const sent = `${msg.date ? `${+msg.date.slice(5, 7)}/${+msg.date.slice(8, 10)} ` : ''}${msg.time}`;
+    const src = withDefaultDate(msg.text, msgRef);
+    const r = parseMessages(src.text);
+    const records = r.sessions.filter(isRecord);
+    if (!records.length) continue;
+    // 기록 메시지 안의 경고만 남긴다 (일반 대화 메시지의 경고는 버린다)
+    warnings.push(...r.warnings.map((w) => `[${sent} ${msg.sender}] ${w}`));
+    if (src.added) warnings.push(`[${sent} ${msg.sender}] 날짜 줄이 없어 보낸 날짜(${isoDate(msgRef)})의 기록으로 읽었습니다`);
+    for (const ps of records) {
+      found.push({ ...ps, date: resolveDate(ps.month, ps.day, msgRef), sender: msg.sender, sentAt: `${msg.date || ''} ${msg.time}`.trim() });
+    }
+  }
+  // 같은 날짜·부위는 마지막 메시지만 남긴다 (순서는 처음 나온 자리를 유지)
+  const sessions = [];
+  const at = new Map();
+  for (const ps of found) {
+    const key = `${ps.date}|${normName(ps.title)}`;
+    if (at.has(key)) {
+      sessions[at.get(key)] = ps;
+      warnings.push(`${ps.month}/${ps.day} ${ps.title}: 같은 기록이 여러 번 있어 마지막 메시지(${ps.sentAt})를 씁니다`);
+    } else {
+      at.set(key, sessions.length);
+      sessions.push(ps);
+    }
+  }
+  return {
+    room: chat.room,
+    messageCount: chat.messages.length,
+    senders: [...new Set(sessions.map((ps) => ps.sender))],
+    sessions,
+    warnings,
+  };
+}
+
 // ---------- 운동 이름 검색 / 목록 ----------
 
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';

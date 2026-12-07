@@ -377,6 +377,24 @@ function pickJson() {
   });
 }
 
+/** 카톡 대화 내보내기 .txt 파일을 글로 읽는다. 취소하거나 못 읽으면 null */
+function pickText() {
+  return new Promise((resolve) => {
+    document.querySelectorAll('input.pick-text').forEach((el) => el.remove());
+    const input = h('input', { class: 'pick-text', type: 'file', accept: '.txt,text/plain,application/octet-stream', hidden: true });
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; input.remove(); resolve(v); };
+    input.addEventListener('change', async () => {
+      const f = input.files[0];
+      if (!f) return finish(null);
+      try { finish(await f.text()); } catch { toast('파일을 읽지 못했습니다.'); finish(null); }
+    });
+    input.addEventListener('cancel', () => finish(null));
+    document.body.append(input);
+    input.click();
+  });
+}
+
 const safeFileName = (s) => s.replace(/[\\/:*?"<>|\s]+/g, '_');
 
 async function importMemberFile(d) {
@@ -1082,20 +1100,56 @@ function importView(presetMemberId) {
   // 미리보기 뒤에 글을 고치면 미리보기를 지운다 (예전 내용으로 저장되지 않게)
   const text = h('textarea', {
     rows: 12,
-    placeholder: '카톡에서 보낸 기록을 그대로 붙여넣으세요.\n여러 날짜를 한 번에 붙여넣어도 됩니다.',
+    placeholder: '카톡에서 보낸 기록을 그대로 붙여넣으세요.\n여러 날짜를 한 번에 붙여넣어도 됩니다.\n카톡 "대화 내보내기" 파일 내용을 통째로 넣어도 운동 기록만 골라 읽습니다.',
     oninput: () => { if (parsed) { parsed = null; out.replaceChildren(); } },
   });
   const overwrite = h('input', { type: 'checkbox' });
   const out = h('div', { class: 'import-result' });
   let parsed = null;
 
-  const dateOf = (ps) => core.resolveDate(ps.month, ps.day, refDate());
+  // 대화 파일에서 읽은 기록은 보낸 날짜로 연도를 정해 date가 이미 있다
+  const dateOf = (ps) => ps.date || core.resolveDate(ps.month, ps.day, refDate());
+
+  let suggestedRoom = '';
+  // 대화방 이름과 같은 회원이 있으면 고르고, 없으면 새 회원 이름 칸에 채운다 (회원 화면에서 들어왔으면 그대로 둔다)
+  function suggestMember(room) {
+    if (!room || presetMemberId) return;
+    const same = db.members.find((m) => core.normName(m.name) === core.normName(room));
+    if (same) sel.value = same.id;
+    else {
+      sel.value = NEW;
+      if (!newName.value.trim()) newName.value = room;
+    }
+    syncNew();
+  }
+
+  async function openChatFile() {
+    const t = await pickText();
+    if (t == null) return;
+    if (!core.isKakaoChat(t)) return toast('카톡 대화 내보내기 파일이 아닙니다. 기록 메시지는 아래 칸에 붙여넣으세요.');
+    text.value = t;
+    previewParse();
+  }
+
+  function parseChat() {
+    const r = core.parseKakaoExport(text.value, refDate());
+    // 같은 대화를 다시 미리보기할 때(기준 날짜 변경 등)는 사용자가 고른 회원을 바꾸지 않는다
+    if (r.room !== suggestedRoom) { suggestedRoom = r.room; suggestMember(r.room); }
+    const head = `카톡 대화${r.room ? ` "${r.room}"` : ''}: 메시지 ${r.messageCount}개 중 운동 기록 ${r.sessions.length}개`
+      + (r.senders.length ? ` (보낸 사람: ${r.senders.join(', ')})` : '');
+    return { sessions: r.sessions, warnings: r.warnings, head };
+  }
 
   function previewParse() {
-    // 날짜 줄이 없으면(첫 운동 줄이 날짜 줄보다 먼저면) 기준 날짜의 기록 하나로 본다
-    const src = core.withDefaultDate(text.value, refDate());
-    const noDate = src.added;
-    parsed = core.parseMessages(src.text);
+    const chat = core.isKakaoChat(text.value);
+    let noDate = false;
+    if (chat) parsed = parseChat();
+    else {
+      // 날짜 줄이 없으면(첫 운동 줄이 날짜 줄보다 먼저면) 기준 날짜의 기록 하나로 본다
+      const src = core.withDefaultDate(text.value, refDate());
+      noDate = src.added;
+      parsed = core.parseMessages(src.text);
+    }
     // 기준 날짜로 정한 연도에 없는 날짜(2/29 등)는 저장하지 않는다
     const invalid = parsed.sessions.filter((ps) => !core.isValidIso(dateOf(ps)));
     if (invalid.length) {
@@ -1103,31 +1157,50 @@ function importView(presetMemberId) {
       parsed.warnings.push(...invalid.map((ps) => `없는 날짜라 건너뜀: ${dateOf(ps)}`));
     }
     out.replaceChildren(h('div', null,
+      parsed.head ? h('p', { class: 'hint' }, parsed.head) : null,
       h('p', null, parsed.sessions.length
         ? `${parsed.sessions.length}개 기록을 찾았습니다.${noDate ? ' (날짜가 없어 기준 날짜로 저장합니다)' : ''}`
         : '기록을 찾지 못했습니다.'),
       h('ul', { class: 'list compact' }, parsed.sessions.map((ps) =>
         h('li', null, `${dateLabel(dateOf(ps))} ${ps.title} · 운동 ${ps.exercises.length}개 · ${core.sessionSets(ps)}세트`))),
       parsed.warnings.length
-        ? h('details', { class: 'warn', open: true }, h('summary', null, `확인 필요 ${parsed.warnings.length}건`),
+        ? h('details', { class: 'warn', open: !chat || parsed.warnings.length <= 5 }, h('summary', null, `확인 필요 ${parsed.warnings.length}건`),
           h('ul', null, parsed.warnings.map((w) => h('li', null, w))))
         : null,
       parsed.sessions.length ? btn('저장', save, 'primary') : null));
   }
 
-  function save() {
+  async function save() {
     let mid = sel.value;
-    if (mid === NEW) {
-      const name = newName.value.trim();
-      if (!name) return toast('새 회원 이름을 입력하세요');
+    let isNew = mid === NEW;
+    let name = isNew ? newName.value.trim() : db.members.find((m) => m.id === mid)?.name || '';
+    if (isNew && !name) return toast('새 회원 이름을 입력하세요');
+    // 같은 이름의 회원이 이미 있으면 새로 만들지 않고 그 회원에 저장한다 (같은 이름 회원이 둘 생기지 않게)
+    const sameName = isNew ? db.members.find((m) => core.normName(m.name) === core.normName(name)) : null;
+    if (sameName) {
+      mid = sameName.id;
+      name = sameName.name;
+      isNew = false;
+      sel.value = mid;
+      syncNew();
+    }
+    // 대화 파일은 대화방 이름이 자동으로 채워지므로, 저장할 회원 이름을 한 번 더 확인받는다
+    const count = parsed.sessions.length;
+    const status = isNew ? ' (새 회원)' : sameName ? '\n(이미 있는 회원이라 새로 만들지 않고 이 회원에 추가합니다)' : '';
+    const msg = `회원 이름: ${name}${status}\n\n`
+      + `기록 ${count}개를 이 회원으로 저장합니다.${overwrite.checked ? '\n같은 날짜·부위 기록은 덮어씁니다.' : '\n이미 있는 같은 날짜·부위 기록은 건너뜁니다.'}\n회원 이름이 맞습니까?`;
+    if (!await askConfirm(msg, { title: '가져오기 확인', okText: '예', cancelText: '아니오' })) return;
+    if (isNew) {
       mid = core.uid();
       db.members.push({ id: mid, name, createdAt: Date.now() });
     }
     let added = 0, skipped = 0, replaced = 0;
+    const savedExercises = []; // 건너뛴 기록의 원문 운동 이름은 운동 목록에 학습하지 않는다
     for (const ps of parsed.sessions) {
       const date = dateOf(ps);
       const dup = db.sessions.find((x) => x.memberId === mid && x.date === date && core.normName(x.title) === core.normName(ps.title));
       if (dup && !overwrite.checked) { skipped++; continue; }
+      savedExercises.push(...ps.exercises);
       const stored = core.toStoredSession(ps, mid, date);
       if (dup) {
         // 덮어쓸 때는 기록 id를 유지한다 (전에 내보낸 회원 파일과 같은 기록으로 이어지게)
@@ -1139,7 +1212,7 @@ function importView(presetMemberId) {
         added++;
       }
     }
-    const learned = core.learnExercises(db.exercises, parsed.sessions.flatMap((ps) => ps.exercises));
+    const learned = core.learnExercises(db.exercises, savedExercises);
     if (!commit()) return;
     toast([`${added + replaced}개 저장`, skipped && `중복 ${skipped}개 건너뜀`, learned && `새 운동 ${learned}개`].filter(Boolean).join(' · '));
     location.hash = `#/m/${mid}`;
@@ -1149,7 +1222,9 @@ function importView(presetMemberId) {
     bar('카톡 기록 가져오기', presetMemberId ? `#/m/${presetMemberId}` : '#/'),
     h('label', null, '회원', sel), newName,
     h('label', null, '기준 날짜', dateIn),
-    h('p', { class: 'hint' }, '카톡에 연도가 빠진 날짜(예: 12/2)의 연도를 정하는 기준입니다. 기준 날짜보다 한 달(31일) 넘게 뒤의 날짜는 작년으로 계산하며, 날짜가 없는 기록은 이 날짜로 저장됩니다.'),
+    h('p', { class: 'hint' }, '카톡에 연도가 빠진 날짜(예: 12/2)의 연도를 정하는 기준입니다. 기준 날짜보다 한 달(31일) 넘게 뒤의 날짜는 작년으로 계산하며, 날짜가 없는 기록은 이 날짜로 저장됩니다. 대화 파일은 메시지를 보낸 날짜로 연도를 정합니다.'),
+    h('div', { class: 'row' }, btn('💬 카톡 대화 파일 열기', openChatFile, 'grow')),
+    h('p', { class: 'hint' }, '카톡 채팅방 메뉴(≡) → 설정(⚙) → "대화 내용 내보내기" → "텍스트만 보내기"(PC는 "대화 내용 저장")로 받은 .txt 파일을 열면, 운동 기록 메시지만 골라 가져옵니다. 이미 있는 기록은 건너뛰므로 같은 대화를 나중에 다시 가져와도 새 기록만 추가됩니다.'),
     text,
     h('label', { class: 'check' }, overwrite, '같은 날짜·부위 기록이 있으면 덮어쓰기'),
     btn('미리보기', previewParse, 'grow'),
@@ -1575,7 +1650,7 @@ function helpView() {
       h('h2', null, '2. 처음 시작하기'),
       stepList(
         [h('strong', null, '회원 추가: '), '홈 화면에서 회원 이름을 입력하고 ', h('strong', null, '추가'), '를 누르세요.'],
-        [h('strong', null, '예전 카톡 기록 불러오기 (선택): '), '기존에 카톡으로 보내둔 운동 기록이 있다면 ', h('strong', null, '카톡 기록 가져오기'), '에 여러 날짜를 한 번에 붙여넣고 ', h('strong', null, '미리보기 → 저장'), '을 누르세요.'],
+        [h('strong', null, '예전 카톡 기록 불러오기 (선택): '), '기존에 카톡으로 보내둔 운동 기록이 있다면 ', h('strong', null, '카톡 기록 가져오기'), '에 여러 날짜를 한 번에 붙여넣고 ', h('strong', null, '미리보기 → 저장'), '을 누르세요. 카톡 채팅방의 ', h('strong', null, '대화 내용 내보내기'), '로 받은 .txt 파일을 ', h('strong', null, '카톡 대화 파일 열기'), '로 열면 운동 기록만 골라 한 번에 가져옵니다.'],
         [h('strong', null, '오늘 운동 기록: '), '회원 화면에서 ', h('strong', null, '+ 오늘 운동 기록'), '을 누르면 바로 입력할 수 있습니다.'],
       )),
     h('section', { class: 'card help-card' },
