@@ -30,15 +30,20 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="style.css">
-  <!-- 색 테마 층(연파랑): style.css 위에 덮어쓴다. "화면 테마"에서 기본을 고르면 끈다 (ptlog.theme) -->
+  <!-- 색 테마 층(연파랑·다크): style.css 위에 덮어쓴다. "화면 테마"에서 기본을 고르면 끈다 (ptlog.theme) -->
   <link rel="stylesheet" href="theme-sky.css" id="theme-sky">
   <script>
     try {
       // 테마 목록·상단바 색은 js/app.js 의 THEMES 와 맞춘다
-      if (localStorage.getItem('ptlog.theme') === 'classic') {
+      var t = localStorage.getItem('ptlog.theme');
+      if (t === 'classic') {
         document.getElementById('theme-sky').media = 'not all';
         document.querySelector('meta[name=theme-color]').content = '#1f6feb';
-      }
+      } else if (t === 'dark') {
+        document.documentElement.setAttribute('data-theme', t);
+        document.querySelector('meta[name=theme-color]').content = '#0f1b33';
+        document.querySelector('meta[name=color-scheme]').content = 'dark';
+      } /* 그 밖(sky, 없앤 studio 등)은 연파랑 */
     } catch (e) { /* 저장소를 못 읽으면 연파랑 */ }
   </script>
 </head>

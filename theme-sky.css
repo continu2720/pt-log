@@ -1,6 +1,6 @@
 /*
  * 색 테마 층(연파랑). style.css(기본) 위에 덮어쓴다. 이 파일을 끄면 기본 화면 그대로다.
- * 홈·백업 화면의 "화면 색"에서 연파랑 / 기본을 고른다.
+ * 홈·백업 화면의 "화면 색"에서 연파랑 / 다크 / 기본을 고른다.
  * 크기·배치(터치 영역 44px, 360px 세트 줄 grid)는 바꾸지 않고 색·모서리·그림자·글꼴만 바꾼다.
  * 글자 대비는 WCAG AA(4.5:1) 이상: --primary 위 흰 글자, 흰 바탕·--bg·--top 위 --sub·--primary-dark.
  * 저가 폰 스크롤 성능을 위해 backdrop-filter(배경 흐림)는 쓰지 않는다.
@@ -30,6 +30,72 @@
   --radius: 16px;
   --shadow: 0 2px 10px rgba(34, 110, 224, .07);
 }
+
+/* 다크: 연파랑을 뒤집은 느낌. 깊은 남색 바탕 + 밝은 하늘색 강조 (iOS/Android 기본 폼 포함 다크 대응) */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --card: #121c2e;
+  --text: #e8f0ff;
+  --sub: #a3b3cf;          /* --card 7.9:1, --bg 8.6:1 */
+  --line: #22314a;
+  --line-soft: #1a263a;
+  --primary: #226ee0;      /* 흰 글자 4.8:1 (연파랑과 같은 파랑) */
+  --primary-dark: #8cbcff; /* 강조 글자: --card 9.0:1, --soft 7.5:1 */
+  --soft: #172a4a;
+  --soft-line: #2c4a7c;
+  --strong-soft: #1c3563;
+  --tint: #15213a;
+  --tint-input: #0f182a;
+  --top: #0f1d3a;
+  --bar-from: #0f1b33;
+  --bar-to: #14213f;
+  --bar-line: #22314a;
+  --dash: #3d63a3;
+  --glow: rgba(34, 110, 224, .35);
+  --ring: rgba(140, 188, 255, .25);
+  --danger: #ff8a80;       /* --card 7.3:1 */
+  --radius: 16px;
+  --shadow: 0 2px 12px rgba(0, 0, 0, .4);
+}
+html[data-theme="dark"] .bar h1 { color: var(--text); }
+html[data-theme="dark"] .bar .total,
+html[data-theme="dark"] .bar .bar-action,
+html[data-theme="dark"] .add,
+html[data-theme="dark"] .chip,
+html[data-theme="dark"] .step button,
+html[data-theme="dark"] .ac-list button,
+html[data-theme="dark"] .danger { background: var(--card); }
+html[data-theme="dark"] .add.add-set { background: var(--strong-soft); border-color: var(--soft-line); }
+html[data-theme="dark"] .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+html[data-theme="dark"] .danger { border-color: #7f2e2e; }
+html[data-theme="dark"] .danger-solid { background: #c8372d; border-color: #c8372d; color: #fff; }
+html[data-theme="dark"] .primary:active { background: #1a5fc4; }
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder { color: #8293b0; }
+html[data-theme="dark"] .summary,
+html[data-theme="dark"] .memo-card,
+html[data-theme="dark"] .rename-box,
+html[data-theme="dark"] .card.collapsed { background: linear-gradient(135deg, var(--card), var(--tint)); }
+html[data-theme="dark"] .sticky { background: rgba(11, 18, 32, .94); box-shadow: 0 -2px 12px rgba(0, 0, 0, .4); }
+html[data-theme="dark"] .warn,
+html[data-theme="dark"] .memo-strip,
+html[data-theme="dark"] .save-banner { background: #261f12; border-color: #6b4f1d; color: #f5deb3; }
+html[data-theme="dark"] details.warn summary,
+html[data-theme="dark"] .memo-strip strong,
+html[data-theme="dark"] .save-banner p { color: #f6c978; }
+html[data-theme="dark"] .badge { background: #1b2840; color: #b6c6e0; }
+html[data-theme="dark"] .badge.pr { background: #132e24; color: #6ee7b7; }
+html[data-theme="dark"] .badge.reps { background: var(--soft); color: var(--primary-dark); }
+html[data-theme="dark"] .badge.same,
+html[data-theme="dark"] .menu-badge,
+html[data-theme="dark"] .visit-badge.stale { background: #332612; color: #f6c978; }
+html[data-theme="dark"] .chart .dot { stroke: var(--card); }
+html[data-theme="dark"] .chart .dot.noted { fill: var(--card); }
+html[data-theme="dark"] .confirm-backdrop { background: rgba(0, 0, 0, .7); }
+html[data-theme="dark"] #toast { background: #1a2740; color: #e8f0ff; border: 1px solid #2c4062; }
+html[data-theme="dark"] .theme-opt .swatch,
+html[data-theme="dark"] .bar .theme-toggle .swatch { border-color: rgba(255, 255, 255, .22); }
 
 /*
  * 글꼴: 프리젠테이션(Freesentation, 공식 저장소 Freesentation/freesentation, SIL OFL 1.1).
@@ -146,6 +212,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, summary:focus-visi
 .list a strong { color: var(--text); }
 .list .edit { background: var(--tint); }
 .list a:active, .menu a:active, .menu button:active { background: var(--soft); }
+.menu .ico { color: var(--primary-dark); }
 
 /* 칩 */
 .chip { background: #fff; color: var(--primary-dark); border: 1px solid var(--soft-line); font-weight: 600; box-shadow: var(--shadow); }
@@ -199,10 +266,12 @@ code { background: var(--soft); }
 .trio > div { border-color: var(--line); box-shadow: var(--shadow); }
 .trio strong { color: var(--primary-dark); }
 .prev-hint { color: var(--primary-dark); background: var(--tint); border-radius: 8px; padding: 4px 8px; margin: -2px 0 0; }
+.prev-hint.fill { color: var(--primary-dark); background: var(--tint); border: 1px solid var(--soft-line); font-weight: 500; }
+.prev-hint .fill-tag { color: var(--primary-dark); }
 .rename-box { border-color: var(--soft-line); background: linear-gradient(180deg, #fff, var(--tint)); }
 .rename-box .rename-label { color: var(--primary-dark); }
-.bar .bar-action { background: #fff; color: var(--primary-dark); border: 1px solid var(--soft-line); border-radius: 999px; padding: 4px 12px; min-height: 34px; font-size: 14px; box-shadow: var(--shadow); }
-.bar .theme-toggle { padding: 4px; min-width: 34px; }
+.bar .bar-action { background: #fff; color: var(--primary-dark); border: 1px solid var(--soft-line); border-radius: 999px; padding: 4px 12px; min-height: 44px; font-size: 14px; box-shadow: var(--shadow); }
+.bar .theme-toggle { padding: 4px; min-width: 44px; }
 .app-footer { border-top-color: var(--line-soft); }
 .help-card h2 { color: var(--primary-dark); }
 .visit-badge { background: var(--soft); color: var(--primary-dark); }

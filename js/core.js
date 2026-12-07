@@ -180,6 +180,29 @@ export const isLabel = (g) => typeof g?.text === 'string';
 export const exerciseSets = (ex) => ex.groups.reduce((n, g) => n + (isLabel(g) ? 0 : Number(g.sets) || 0), 0);
 export const sessionSets = (s) => s.exercises.reduce((n, ex) => n + exerciseSets(ex), 0);
 
+/**
+ * 적은 내용이 하나도 없는 기록인지. `+ 오늘 운동 기록`만 누르고 나간 기록을 지울 때 쓴다.
+ * 날짜·부위만 고른 것은 내용으로 보지 않는다. 세트 수(기본 1)도 보지 않는다.
+ */
+const blank = (v) => !String(v ?? '').trim();
+export const isBlankSession = (s) => blank(s.memo) && blank(s.tag)
+  && (s.exercises || []).every((ex) => blank(ex.name) && blank(ex.tag) && blank(ex.memo) && !(ex.cues || []).some((c) => !blank(c))
+    && (ex.groups || []).every((g) => blank(g.weight) && blank(g.reps) && blank(g.note) && blank(g.text)));
+
+/**
+ * 카톡으로 보내기 전에 알려 줄 빠진 곳. 복사는 막지 않고 안내만 한다.
+ * 중량이 빈 줄은 무중량(No)이라 정상이고, 횟수가 빈 줄은 `No-?`처럼 `?`로 나가서 알린다.
+ */
+export function incompleteParts(s) {
+  const out = [];
+  if (blank(s.title)) out.push('부위 없음');
+  const unnamed = s.exercises.filter((ex) => blank(ex.name)).length;
+  if (unnamed) out.push(`이름 없는 운동 ${unnamed}개`);
+  const noReps = s.exercises.reduce((n, ex) => n + ex.groups.filter((g) => !isLabel(g) && blank(g.reps)).length, 0);
+  if (noReps) out.push(`횟수 빈 세트 줄 ${noReps}개`);
+  return out;
+}
+
 export function formatGroup(g) {
   if (isLabel(g)) return g.text.trim();
   const w = String(g.weight ?? '').trim() || 'No';

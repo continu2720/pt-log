@@ -20,14 +20,50 @@ function h(tag, props, ...kids) {
 }
 const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
 
+/**
+ * 홈 메뉴 선 아이콘 (24 격자, 선 굵기 1.8, 둥근 끝). 색은 currentColor라 테마를 따른다.
+ * 가져오기 두 개는 같은 '아래 화살표'로 맞춘다.
+ */
+const ICONS = {
+  // 말풍선 + 아래 화살표: 카톡 대화를 가져온다
+  kakao: ['M6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5v-7A2.5 2.5 0 0 1 6.5 4z',
+    'M12 7v5.5', 'M9.5 10.25 12 12.75l2.5-2.5'],
+  // 덤벨
+  dumbbell: ['M7 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M15 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+    'M6 8.5H3.75a.75.75 0 0 0-.75.75v5.5c0 .41.34.75.75.75H6', 'M18 8.5h2.25c.41 0 .75.34.75.75v5.5c0 .41-.34.75-.75.75H18', 'M10 12h4'],
+  // 저장(디스크)
+  backup: ['M6 4h10l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M8 4v4.5h7V4', 'M7.5 20v-5.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V20'],
+  // 사람 + 아래 화살표: 회원 파일을 가져온다
+  member: ['M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M3.5 20a6.5 6.5 0 0 1 13 0', 'M19.5 7v7', 'M17 11.5l2.5 2.5 2.5-2.5'],
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', class: 'ico', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const d of ICONS[name]) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
 let toastTimer = 0;
-function toast(msg) {
+/** 아래쪽 안내. action({ label, run })을 주면 버튼(예: 실행 취소)을 달고 5초 띄운다. 긴 문장은 글자 수만큼 더 오래 둔다 */
+function toast(msg, action) {
   const t = document.getElementById('toast');
   if (!t) return;
-  t.textContent = msg;
+  t.replaceChildren(msg);
+  if (action) t.append(h('button', { type: 'button', class: 'toast-action', onclick: () => { hideToast(); action.run(); } }, action.label), h('span', { class: 'toast-bar' }));
+  t.classList.toggle('has-action', !!action);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  toastTimer = setTimeout(hideToast, action ? 5000 : Math.min(6000, 2200 + Math.max(0, msg.length - 20) * 60));
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  document.getElementById('toast')?.classList.remove('show', 'has-action');
 }
 
 /** 앱 스타일 확인 모달 (브라우저 기본 confirm 대체). 취소·배경 클릭·Esc·화면 이동 시 false */
@@ -278,7 +314,7 @@ const sessionsOf = (mid) =>
   db.sessions.filter((s) => s.memberId === mid).sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt);
 const sortedLibrary = () => [...db.exercises].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 
-async function copyText(text) {
+async function copyText(text, missing = []) {
   let ok = true;
   try {
     await navigator.clipboard.writeText(text);
@@ -294,11 +330,68 @@ async function copyText(text) {
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     ta.remove();
   }
-  toast(ok ? '복사했습니다. 카톡에 붙여넣으세요.' : '복사하지 못했습니다. 아래 미리보기를 길게 눌러 복사하세요.');
+  const check = missing.length ? ` 확인: ${missing.join(' · ')}` : '';
+  toast(ok ? `복사했습니다. 카톡에 붙여넣으세요.${check}` : '복사하지 못했습니다. 아래 미리보기를 길게 눌러 복사하세요.');
+  return ok;
 }
 
-async function shareText(text) {
-  if (!navigator.share) return copyText(text);
+// ---------- 기록 화면 안의 움직임 (FLIP) ----------
+// 다시 그리기 전후의 위치를 재서 차이만큼 되돌렸다가 제자리로 움직인다. 동기로 끝나서 연타·키보드 포커스를 막지 않는다.
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 화면 전환(slideIn)도 같은 판단·곡선을 쓴다
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+/** 운동·세트 줄 객체마다 바뀌지 않는 키 (다시 그려도 같은 카드·줄을 알아보게) */
+const keyOf = (() => { const m = new WeakMap(); let n = 0; return (o) => { if (!m.has(o)) m.set(o, String(++n)); return m.get(o); }; })();
+function flip(update) {
+  if (reduceMotion()) return update();
+  const snap = () => {
+    const m = new Map();
+    for (const el of app.querySelectorAll('[data-k]')) {
+      const r = el.getBoundingClientRect();
+      const parent = el.parentElement.closest('[data-k]'); // 세트 줄은 카드 안 위치로 잰다 (카드 움직임과 겹치지 않게)
+      m.set(el.dataset.k, { top: r.top - (parent ? parent.getBoundingClientRect().top : 0), h: r.height });
+    }
+    return m;
+  };
+  const before = snap();
+  update();
+  const after = snap();
+  // 카드 높이가 바뀌면 그 카드 높이를 움직이고, 아래 카드는 레이아웃이 따라 밀어 준다
+  const resized = [...after].some(([k, a]) => k[0] === 'c' && before.has(k) && Math.abs(before.get(k).h - a.h) > 1);
+  for (const el of app.querySelectorAll('[data-k]')) {
+    const k = el.dataset.k;
+    const b = before.get(k);
+    const a = after.get(k);
+    if (!b) { el.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE }); continue; }
+    if (k[0] === 'c' && Math.abs(b.h - a.h) > 1) {
+      el.animate([{ height: `${b.h}px`, overflow: 'hidden' }, { height: `${a.h}px`, overflow: 'hidden' }], { duration: 220, easing: EASE });
+      continue;
+    }
+    if (resized && k[0] === 'c') continue;
+    const dy = b.top - a.top;
+    if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: EASE });
+  }
+}
+/** 지울 카드를 접으며 사라지게 한 뒤 끝나면 돌아온다 */
+function collapseOut(el) {
+  if (!el || reduceMotion()) return Promise.resolve();
+  return el.animate([{ height: `${el.offsetHeight}px`, opacity: 1, overflow: 'hidden' },
+    { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px', borderWidth: '0px', overflow: 'hidden' }],
+  { duration: 180, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+}
+
+/** 복사한 버튼을 잠깐 '✓ 복사됨'으로 바꿨다가 되돌린다 (안내를 놓쳐도 손가락 아래에서 확인되게) */
+function flashDone(b, label = '✓ 복사됨') {
+  if (!b.dataset.label) b.dataset.label = b.textContent;
+  clearTimeout(b._doneTimer);
+  b.textContent = label;
+  b.classList.add('done');
+  b._doneTimer = setTimeout(() => { b.textContent = b.dataset.label; b.classList.remove('done'); }, 1200);
+}
+
+async function shareText(text, missing = []) {
+  if (!navigator.share) return copyText(text, missing);
+  if (missing.length) toast(`확인: ${missing.join(' · ')}`);
   try {
     await navigator.share({ text });
   } catch { /* 사용자가 취소 */ }
@@ -313,7 +406,7 @@ function dateLabel(iso) {
 
 function bar(title, back, ...actions) {
   return h('header', { class: 'bar' },
-    back ? h('a', { class: 'back', href: back, 'aria-label': '뒤로 가기' }, '‹') : null,
+    back ? h('a', { class: 'back', href: back, 'aria-label': '뒤로 가기', onclick: (e) => goBack(e, back) }, '‹') : null,
     h('h1', null, title),
     ...actions);
 }
@@ -439,16 +532,58 @@ function render() {
     default: return homeView();
   }
 }
+/** 기록 화면을 떠날 때 아무것도 적지 않은 기록이면 지운다 (잘못 누른 `+ 오늘 운동 기록`이 0세트 기록으로 남지 않게) */
+function dropBlankSession(fromHash, toHash) {
+  const [, view, id] = (fromHash.slice(1) || '/').split('/');
+  // 타입 편집은 기록 화면에서 잠깐 다녀오는 곳이라 지우지 않는다 (돌아올 기록이 없어지지 않게)
+  if (view !== 's' || toHash === fromHash || toHash.startsWith('#/parts') || loadError || conflict) return;
+  const s = db.sessions.find((x) => x.id === id);
+  if (!s || !core.isBlankSession(s)) return;
+  db.sessions = db.sessions.filter((x) => x !== s);
+  if (commit()) toast('적은 내용이 없는 기록은 남기지 않았습니다');
+}
 let lastHash = '';
 let currentHash = location.hash;
+// 앱 안에서 쌓인 화면 순서. 상단 ‹ 가 방문 기록을 계속 쌓으면 안드로이드 뒤로 가기가 방금 떠난 화면으로 돌아가서 직접 관리한다
+const normHash = (x) => (x && x !== '#' ? x : '#/');
+const navStack = [normHash(location.hash)];
+let replacingHash = false;
+function goBack(e, target) {
+  e.preventDefault();
+  if (normHash(target) === normHash(location.hash)) return;
+  if (navStack.length > 1 && navStack[navStack.length - 2] === normHash(target)) history.back();
+  else { replacingHash = true; location.replace(target); }
+}
 window.addEventListener('hashchange', () => {
+  const now = normHash(location.hash);
+  let dir = 'forward';
+  if (replacingHash) { navStack[navStack.length - 1] = now; replacingHash = false; dir = 'back'; }
+  else if (navStack.length > 1 && navStack[navStack.length - 2] === now) { navStack.pop(); dir = 'back'; }
+  else navStack.push(now);
   if (activeConfirmClose) activeConfirmClose(false);
+  if (document.getElementById('toast')?.classList.contains('has-action')) hideToast(); // 실행 취소는 그 화면에서만
   flushSave();
+  dropBlankSession(currentHash, location.hash);
   lastHash = currentHash;
   currentHash = location.hash;
   render();
   window.scrollTo(0, 0);
+  slideIn(dir);
 });
+
+/**
+ * 화면 전환: 새 화면을 바로 그린 뒤 내용만 옆에서 살짝 밀려 들어오게 한다(상단 바는 글자만 페이드).
+ * View Transitions는 전환 중(약 0.3초) 탭을 모두 삼켜서 쓰지 않는다. 이 방식은 움직이는 동안에도 바로 누를 수 있다.
+ */
+function slideIn(dir) {
+  if (reduceMotion()) return;
+  const dx = dir === 'back' ? -24 : 24;
+  for (const el of app.children) {
+    if (el.classList.contains('bar')) {
+      for (const c of el.children) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    } else el.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE });
+  }
+}
 
 // ---------- 회원 목록 ----------
 
@@ -502,12 +637,12 @@ function homeView() {
       themeToggleBtn(),
       h('a', { class: 'button ghost bar-action', href: '#/help' }, '사용법')),
     h('nav', { class: 'menu' },
-      h('a', { href: '#/import' }, '📋 카톡 기록 가져오기'),
-      h('a', { href: '#/library' }, '🏋️ 운동 목록'),
+      h('a', { href: '#/import' }, icon('kakao'), '카톡 기록 가져오기'),
+      h('a', { href: '#/library' }, icon('dumbbell'), '운동 목록'),
       h('a', { href: '#/backup', class: needBk ? 'menu-warn' : null },
-        '💾 백업',
+        icon('backup'), '백업',
         needBk ? h('span', { class: 'menu-badge' }, bkDays == null ? '권장' : `${bkDays}일 전`) : null),
-      h('button', { type: 'button', onclick: async () => { const d = await pickJson(); if (d) importMemberFile(d); } }, '👤 회원 파일 가져오기')),
+      h('button', { type: 'button', onclick: async () => { const d = await pickJson(); if (d) importMemberFile(d); } }, icon('member'), '회원 파일 가져오기')),
     h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); add(); } }, nameIn, h('button', { class: 'primary' }, '추가')),
     search,
     list,
@@ -539,6 +674,8 @@ function newSession(memberId, from) {
 function memberView(id, tab) {
   const m = member(id);
   const list = sessionsOf(id);
+  const today = core.isoDate();
+  const todaySession = list.find((s) => s.date === today); // 오늘 것 중 가장 최근에 고친 기록
   const renameBtn = btn('이름 수정', toggleRename, 'ghost');
   renameBtn.setAttribute('aria-expanded', 'false');
   const nameIn = h('input', {
@@ -588,9 +725,15 @@ function memberView(id, tab) {
   show(
     bar(m.name, '#/', renameBtn),
     renameBox,
-    h('div', { class: 'row' },
-      btn('+ 오늘 운동 기록', () => newSession(id), 'primary grow'),
-      h('a', { class: 'button', href: `#/import/${id}` }, '붙여넣기')),
+    // 오늘 기록이 이미 있으면 그 기록을 이어 쓰게 한다 (누를 때마다 같은 날 기록이 또 생기지 않게)
+    todaySession
+      ? h('div', { class: 'row' },
+        h('a', { class: 'button primary grow', href: `#/s/${todaySession.id}` }, '오늘 기록 이어쓰기'),
+        btn('+ 새 기록', () => newSession(id)),
+        h('a', { class: 'button', href: `#/import/${id}` }, '붙여넣기'))
+      : h('div', { class: 'row' },
+        btn('+ 오늘 운동 기록', () => newSession(id), 'primary grow'),
+        h('a', { class: 'button', href: `#/import/${id}` }, '붙여넣기')),
     memberMemoBox(m),
     h('nav', { class: 'tabs' },
       h('a', { href: `#/m/${id}`, class: tab === 'home' ? 'on' : null }, '요약'),
@@ -808,8 +951,12 @@ function sessionView(id) {
   const roundTripWarn = h('p', { class: 'warn', hidden: true },
     '카톡으로 복사한 뒤 나중에 다시 불러올 때 형식이 어긋날 수 있습니다. 메모가 숫자 세트(예: 20-10)나 번호(예: 1. )로 시작하지 않게 쓰고, '
     + '부위·운동 이름에 "(3세트)" 같은 괄호를 빼 주세요. 횟수는 12, 12~15, 10+5처럼 적어 주세요.');
+  const incompleteWarn = h('p', { class: 'warn incomplete', hidden: true });
   const refresh = () => {
     preview.textContent = core.formatSession(s);
+    const missing = core.incompleteParts(s);
+    incompleteWarn.hidden = !missing.length;
+    incompleteWarn.textContent = `보내기 전 확인: ${missing.join(' · ')}`;
     totalEl.textContent = `총 ${core.sessionSets(s)}세트`;
     // 내보낸 텍스트를 다시 가져왔을 때 텍스트와 구조가 같은지 확인한다
     roundTripWarn.hidden = core.roundTrips(s);
@@ -824,7 +971,16 @@ function sessionView(id) {
 
   // 이 회원의 지난 기록(이 기록 제외, 이 날짜까지)으로 운동마다 "지난번·최고"를 보여 준다. 한 번만 계산한다
   const past = stats.exerciseStats(db.sessions.filter((x) => x.memberId === s.memberId && x.id !== s.id && x.date <= s.date));
-  const titleIn = h('input', { value: s.title, placeholder: '부위 (예: 하체)', oninput: () => { s.title = titleIn.value; touch(); } });
+  const titleIn = h('input', { value: s.title, placeholder: '부위 (예: 하체)', oninput: () => { s.title = titleIn.value; touch(); markChips(); } });
+  // 지금 고른 부위 칩을 진하게 표시한다
+  const partChips = (db.parts || []).map((p) =>
+    h('button', { type: 'button', class: 'chip', onclick: () => { s.title = p; titleIn.value = p; touch(); markChips(); } }, p));
+  const markChips = () => partChips.forEach((c) => {
+    const on = c.textContent === s.title.trim();
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-pressed', String(on));
+  });
+  markChips();
 
   show(
     bar(m.name, lastHash === `#/m/${m.id}` || lastHash.startsWith(`#/m/${m.id}/`) ? lastHash : `#/m/${m.id}`, totalEl),
@@ -833,8 +989,7 @@ function sessionView(id) {
       h('input', { type: 'date', value: s.date, onchange: (e) => { if (e.target.value) { s.date = e.target.value; touch(); } else e.target.value = s.date; } }), // iOS '지우기'로 비우면 되돌린다
       titleIn),
     h('div', { class: 'chips' },
-      (db.parts || []).map((p) =>
-        h('button', { type: 'button', class: 'chip', onclick: () => { s.title = p; titleIn.value = p; touch(); } }, p)),
+      partChips,
       h('a', { class: 'chip ghost', href: '#/parts' }, '✎ 타입 편집')),
     h('details', { open: !!(s.memo || s.tag) },
       h('summary', null, '오늘 전체 메모'),
@@ -842,13 +997,16 @@ function sessionView(id) {
       h('textarea', { rows: 2, value: s.memo, placeholder: '오늘 전체 특이사항·메모', oninput: (e) => { s.memo = e.target.value; touch(); } })),
     ...s.exercises.map((ex, i) => exerciseCard(s, ex, i, touch, learn, rerender, past)),
     btn('+ 운동 추가', () => {
-      s.exercises.push({ name: '', cues: [], memo: '', groups: [{ weight: '', reps: '', sets: 1, note: '' }] });
-      touch();
-      rerender();
+      flip(() => {
+        s.exercises.push({ name: '', cues: [], memo: '', groups: [{ weight: '', reps: '', sets: 1, note: '' }] });
+        touch();
+        rerender();
+      });
       const names = app.querySelectorAll('.card input.name');
       names[names.length - 1]?.focus();
     }, 'add'),
     h('h2', null, '카톡 미리보기'),
+    incompleteWarn,
     roundTripWarn,
     preview,
     h('div', { class: 'row' },
@@ -860,8 +1018,8 @@ function sessionView(id) {
         location.hash = `#/m/${m.id}`;
       }, 'danger')),
     h('div', { class: 'sticky' },
-      btn('카톡용 복사', () => { learn(); copyText(core.formatSession(s)); }, 'primary grow'),
-      btn('공유', () => { learn(); shareText(core.formatSession(s)); })));
+      btn('카톡용 복사', async (e) => { const b = e.currentTarget; learn(); if (await copyText(core.formatSession(s), core.incompleteParts(s))) flashDone(b); }, 'primary grow'),
+      btn('공유', () => { learn(); shareText(core.formatSession(s), core.incompleteParts(s)); })));
   refresh();
 }
 
@@ -870,21 +1028,28 @@ function exerciseCard(s, ex, i, touch, learn, rerender, past) {
   const no = `${(Number.isInteger(s.startNo) ? s.startNo : 1) + i}.`;
   const sets = core.exerciseSets(ex);
   const collapsed = collapsedExercises.has(ex);
-  const toggleCollapse = () => {
+  const toggleCollapse = () => flip(() => {
     if (collapsed) collapsedExercises.delete(ex);
     else collapsedExercises.add(ex);
     rerender();
+  });
+  // 다시 그린 뒤 이 카드의 세트 줄 중량 칸으로 커서를 옮긴다 (수업 중 칸을 다시 누르지 않게)
+  const focusWeight = (last) => {
+    const ws = app.querySelectorAll('.card')[i]?.querySelectorAll('.group-row input.weight') || [];
+    (last ? ws[ws.length - 1] : ws[0])?.focus();
   };
   const move = (d) => {
     const j = i + d;
     if (j < 0 || j >= s.exercises.length) return;
-    [s.exercises[i], s.exercises[j]] = [s.exercises[j], s.exercises[i]];
-    touch();
-    rerender();
+    flip(() => {
+      [s.exercises[i], s.exercises[j]] = [s.exercises[j], s.exercises[i]];
+      touch();
+      rerender();
+    });
   };
 
   if (collapsed) {
-    return h('section', { class: 'card collapsed' },
+    return h('section', { class: 'card collapsed', 'data-k': `c${keyOf(ex)}` },
       h('div', { class: 'card-head' },
         h('span', { class: 'no' }, no),
         h('button', { type: 'button', class: 'collapse-summary', 'aria-expanded': 'false', onclick: toggleCollapse },
@@ -893,22 +1058,27 @@ function exerciseCard(s, ex, i, touch, learn, rerender, past) {
         h('button', { type: 'button', class: 'sets collapse-btn', 'aria-expanded': 'false', 'aria-label': '운동 펼치기', onclick: toggleCollapse }, `${sets}세트 ▸`)));
   }
 
-  return h('section', { class: 'card' },
+  return h('section', { class: 'card', 'data-k': `c${keyOf(ex)}` },
     h('div', { class: 'card-head' },
       h('span', { class: 'no' }, no),
-      nameField(ex, touch, learn, rerender),
+      nameField(ex, touch, learn, rerender, () => focusWeight(false)),
       h('button', { type: 'button', class: 'sets collapse-btn', 'aria-expanded': 'true', 'aria-label': '운동 접기', onclick: toggleCollapse }, `${sets}세트 ▾`)),
-    prevHint(past, ex),
+    prevHint(past, ex, (p) => fillFromPrev(ex, p, touch, rerender)),
     h('div', { class: 'card-tools' },
       h('input', { class: 'tag', value: ex.tag || '', placeholder: '운동 조건·방식 (예: 원암, 투암, 패드)', oninput: (e) => { ex.tag = cleanTag(e.target); touch(); } }),
       btn('↑', () => move(-1), 'ghost'),
       btn('↓', () => move(1), 'ghost'),
-      btn('삭제', async () => {
-        if (ex.name && !await askConfirm(`'${ex.name}' 운동을 이 기록에서 뺄까요?`, { title: '운동 빼기', okText: '삭제', danger: true })) return;
+      btn('삭제', async (e) => {
+        const cardEl = e.currentTarget.closest('.card');
+        // 이름이 비어 있어도 세트·메모를 적어 두었으면 묻는다
+        const name = (ex.name || '').trim();
+        const msg = name ? `'${name}' 운동을 이 기록에서 뺄까요?` : '이름 없는 운동을 이 기록에서 뺄까요?\n적어 둔 세트와 메모도 함께 지워집니다.';
+        if (!isBlankExercise(ex) && !await askConfirm(msg, { title: '운동 빼기', okText: '삭제', danger: true })) return;
+        await collapseOut(cardEl);
         s.exercises.splice(i, 1);
         touch();
         rerender();
-      }, 'ghost danger-text')),
+      }, 'ghost danger-text del')),
     cueField(ex, touch),
     h('details', { open: !!ex.memo },
       h('summary', null, '기타 메모'),
@@ -919,28 +1089,61 @@ function exerciseCard(s, ex, i, touch, learn, rerender, past) {
     h('div', { class: 'row' },
       btn('+ 세트 추가', () => {
         const last = [...ex.groups].reverse().find((g) => !core.isLabel(g));
-        ex.groups.push({ weight: last?.weight || '', reps: last?.reps || '', sets: 1, note: '' });
-        touch();
-        rerender();
+        flip(() => {
+          ex.groups.push({ weight: last?.weight || '', reps: last?.reps || '', sets: 1, note: '' });
+          touch();
+          rerender();
+        });
+        focusWeight(true);
       }, 'add small add-set'),
       btn('라벨+', () => {
-        ex.groups.push({ text: '' });
-        touch();
-        rerender();
+        flip(() => {
+          ex.groups.push({ text: '' });
+          touch();
+          rerender();
+        });
         const labels = app.querySelectorAll('.card')[i]?.querySelectorAll('.label-row input') || [];
         labels[labels.length - 1]?.focus();
       }, 'add small add-label')));
 }
 
-/** 운동 카드 위 한 줄: 지난번 11/26 10 × 30 · 2세트 (보조) · 최고 10 */
-function prevHint(past, ex) {
+const isBlankExercise = (ex) => core.isBlankSession({ memo: '', tag: '', exercises: [ex] });
+
+/** 세트 줄·라벨을 지우고 5초간 실행 취소를 띄운다 */
+function removeGroup(ex, gi, touch, rerender) {
+  let g;
+  flip(() => { [g] = ex.groups.splice(gi, 1); touch(); rerender(); });
+  toast(core.isLabel(g) ? '라벨을 지웠습니다' : '세트 줄을 지웠습니다', {
+    label: '실행 취소',
+    run: () => flip(() => { ex.groups.splice(Math.min(gi, ex.groups.length), 0, g); touch(); rerender(); }),
+  });
+}
+
+/** 지난번 그 운동의 세트 줄로 채운다. 이미 적은 세트가 있으면 바꿀지 묻고, 채운 뒤 실행 취소를 띄운다 */
+async function fillFromPrev(ex, p, touch, rerender) {
+  const rows = (p.groups || []).filter((g) => !core.isLabel(g))
+    .map((g) => ({ weight: g.weight ?? '', reps: g.reps ?? '', sets: Number(g.sets) || 1, note: g.note || '' }));
+  if (!rows.length) return;
+  const when = shortDate(p.date);
+  const filled = ex.groups.some((g) => (core.isLabel(g) ? g.text.trim() : `${g.weight ?? ''}${g.reps ?? ''}${g.note ?? ''}`.trim()));
+  if (filled && !await askConfirm(`지금 적은 세트 줄을 지난번(${when}) 세트로 바꿀까요?`, { title: '지난번 값 채우기', okText: '바꾸기' })) return;
+  const before = ex.groups;
+  flip(() => { ex.groups = rows; touch(); rerender(); });
+  if (!reduceMotion()) for (const g of rows) app.querySelector(`[data-k="r${keyOf(g)}"]`)?.classList.add('flash');
+  toast(`지난번(${when}) 세트 ${rows.length}줄을 채웠습니다`, { label: '실행 취소', run: () => flip(() => { ex.groups = before; touch(); rerender(); }) });
+}
+
+/** 운동 카드 위 한 줄: 지난번 11/26 10 × 30 · 2세트 (보조) · 최고 10. 누르면 그날 세트 줄로 채운다 */
+function prevHint(past, ex, fill) {
   const st = stats.previousFrom(past, ex.name, stats.conditionOf(ex.tag));
   if (!st) return null;
   const p = st.latest;
   const sets = p.setsAtTop > 1 ? ` · ${p.setsAtTop}세트` : '';
   const best = st.best && st.best.value !== p.value ? ` · 최고 ${stats.pointText(st.best)}` : '';
-  return h('p', { class: 'prev-hint' },
-    `지난번 ${shortDate(p.date)}${st.condition ? ` (${st.condition})` : ''} ${stats.pointText(p)}${sets}${p.note ? ` (${p.note})` : ''}${best}`);
+  const text = `지난번 ${shortDate(p.date)}${st.condition ? ` (${st.condition})` : ''} ${stats.pointText(p)}${sets}${p.note ? ` (${p.note})` : ''}${best}`;
+  if (!fill || !(p.groups || []).some((g) => !core.isLabel(g))) return h('p', { class: 'prev-hint' }, text);
+  return h('button', { type: 'button', class: 'prev-hint fill', 'aria-label': `${text}. 누르면 이 세트로 채웁니다`, onclick: () => fill(p) },
+    h('span', null, text), h('span', { class: 'fill-tag' }, '채우기'));
 }
 
 /**
@@ -996,10 +1199,10 @@ function cueField(ex, touch) {
   return h('div', { class: 'ac' }, ta, list);
 }
 
-function nameField(ex, touch, learn, rerender) {
+function nameField(ex, touch, learn, rerender, afterPick) {
   const list = h('div', { class: 'ac-list' });
-  // 다시 그릴 때 포커스된 입력칸이 제거되며 change가 발생하므로 입력칸 값부터 바꾼다
-  const pick = (name) => { input.value = name; ex.name = name; touch(); learn(); rerender(); };
+  // 다시 그릴 때 포커스된 입력칸이 제거되며 change가 발생하므로 입력칸 값부터 바꾼다. 고른 뒤에는 중량 칸으로 넘어간다
+  const pick = (name) => { input.value = name; ex.name = name; touch(); learn(); rerender(); afterPick?.(); };
   const show = () => {
     const found = core.searchExercises(db.exercises, input.value).filter((e) => e.name !== input.value);
     list.replaceChildren(...found.map((e) =>
@@ -1050,13 +1253,19 @@ function labelRow(ex, g, gi, touch, rerender) {
     const v = t.replace(/[()]/g, '').trim();
     return v ? `(${v})` : '';
   };
-  return h('div', { class: 'label-row' },
+  return h('div', { class: 'label-row', 'data-k': `r${keyOf(g)}` },
     h('input', {
       value: g.text.replace(/^\(|\)$/g, ''),
       placeholder: '구분 라벨 (예: 원암, 투암, 패드 부착)',
       oninput: (e) => { g.text = wrap(e.target.value); touch(); },
     }),
-    btn('✕', () => { ex.groups.splice(gi, 1); touch(); rerender(); }, 'ghost danger-text'));
+    h('button', { type: 'button', class: 'ghost danger-text', 'aria-label': '라벨 삭제', onclick: () => removeGroup(ex, gi, touch, rerender) }, '✕'));
+}
+
+/** 숫자 칸은 누르면 전체 선택한다 (직전 줄에서 복사된 값을 지우지 않고 바로 덮어쓰게). 폰은 탭 직후 선택이 풀려 한 박자 늦춘다 */
+function selectAll(e) {
+  const t = e.target;
+  setTimeout(() => { if (document.activeElement === t) t.select(); }, 0);
 }
 
 function groupRow(ex, g, gi, touch, rerender) {
@@ -1064,13 +1273,13 @@ function groupRow(ex, g, gi, touch, rerender) {
   const noteIn = h('input', { class: 'note', value: g.note, placeholder: '세트 메모 (예: 드롭 25-21, 보조)', oninput: () => { g.note = cleanTag(noteIn); touch(); } });
   const noteWrap = h('div', { class: 'note-wrap', hidden: !g.note },
     noteIn,
-    btn('줄 삭제', () => { ex.groups.splice(gi, 1); touch(); rerender(); }, 'ghost danger-text'));
-  return h('div', { class: 'group' },
+    btn('줄 삭제', () => removeGroup(ex, gi, touch, rerender), 'ghost danger-text'));
+  return h('div', { class: 'group', 'data-k': `r${keyOf(g)}` },
     h('div', { class: 'group-row' },
-      h('input', { value: g.weight, placeholder: 'No', 'aria-label': '중량', inputmode: 'decimal', oninput: (e) => { g.weight = cleanWeight(e.target, false); touch(); },
+      h('input', { class: 'weight', value: g.weight, placeholder: 'No', 'aria-label': '중량', inputmode: 'decimal', onfocus: selectAll, oninput: (e) => { g.weight = cleanWeight(e.target, false); touch(); },
         onchange: (e) => { g.weight = cleanWeight(e.target, true); touch(); } }),
       h('span', { class: 'dash' }, '-'),
-      h('input', { value: g.reps, placeholder: '횟수', 'aria-label': '횟수', inputmode: 'text', autocomplete: 'off', oninput: (e) => { g.reps = cleanReps(e.target, false); touch(); },
+      h('input', { class: 'reps', value: g.reps, placeholder: '횟수', 'aria-label': '횟수', inputmode: 'text', autocomplete: 'off', onfocus: selectAll, oninput: (e) => { g.reps = cleanReps(e.target, false); touch(); },
         onchange: (e) => { g.reps = cleanReps(e.target, true); touch(); } }),
       h('div', { class: 'step' },
         h('button', { type: 'button', 'aria-label': '세트 줄이기', onclick: () => setCount(-1) }, '−'),
@@ -1445,30 +1654,37 @@ function partsView() {
 const THEME_KEY = 'ptlog.theme';
 const THEMES = [
   { id: 'sky', name: '연파랑', bar: '#dbebff', swatch: 'linear-gradient(135deg, #dbebff, #226ee0)' },
+  { id: 'dark', name: '다크', bar: '#0f1b33', swatch: 'linear-gradient(135deg, #0b1220 40%, #8cbcff)' },
   { id: 'classic', name: '기본', bar: '#1f6feb', swatch: 'linear-gradient(135deg, #ffffff 30%, #6b7280)' },
 ];
-// 실제로 적용된 상태(링크의 media)를 기준으로 한다. 저장에 실패해도 표시가 화면과 어긋나지 않게
+// 실제로 적용된 상태(링크의 media, data-theme)를 기준으로 한다. 저장에 실패해도 표시가 화면과 어긋나지 않게
 function currentTheme() {
-  return document.getElementById('theme-sky')?.media === 'not all' ? 'classic' : 'sky';
+  if (document.getElementById('theme-sky')?.media === 'not all') return 'classic';
+  return document.documentElement.dataset.theme || 'sky';
 }
 function setTheme(id) {
   const t = THEMES.find((x) => x.id === id) || THEMES[0];
   const link = document.getElementById('theme-sky');
   if (link) link.media = t.id === 'classic' ? 'not all' : 'all';
+  if (t.id === 'sky' || t.id === 'classic') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t.id;
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.content = t.bar;
+  const scheme = document.querySelector('meta[name=color-scheme]');
+  if (scheme) scheme.content = t.id === 'dark' ? 'dark' : 'light';
   try {
     localStorage.setItem(THEME_KEY, t.id);
   } catch {
     toast('화면 테마 설정을 저장하지 못했습니다. 앱을 다시 열면 연파랑으로 돌아갑니다.');
   }
 }
-/** 홈 상단 바용 테마 전환 아이콘 버튼 (사용법 왼쪽). 누르면 연파랑 ↔ 기본 즉시 전환 */
+/** 홈 상단 바용 테마 전환 아이콘 버튼 (사용법 왼쪽). 누르면 테마 목록 순서대로 즉시 전환 */
 function themeToggleBtn() {
   const swatch = h('span', { class: 'swatch', 'aria-hidden': 'true' });
   const sync = () => {
-    const cur = THEMES.find((x) => x.id === currentTheme()) || THEMES[0];
-    const next = THEMES.find((x) => x.id !== cur.id) || THEMES[0];
+    const idx = Math.max(0, THEMES.findIndex((x) => x.id === currentTheme()));
+    const cur = THEMES[idx];
+    const next = THEMES[(idx + 1) % THEMES.length];
     swatch.style.background = cur.swatch;
     b.title = `화면 테마 변경 (현재: ${cur.name} → ${next.name})`;
     b.setAttribute('aria-label', `화면 테마 변경 (현재: ${cur.name})`);
@@ -1477,8 +1693,9 @@ function themeToggleBtn() {
     type: 'button',
     class: 'ghost bar-action theme-toggle',
     onclick: () => {
-      const next = currentTheme() === 'sky' ? 'classic' : 'sky';
-      setTheme(next);
+      const idx = Math.max(0, THEMES.findIndex((x) => x.id === currentTheme()));
+      const next = THEMES[(idx + 1) % THEMES.length];
+      setTheme(next.id);
       sync();
       const cur = THEMES.find((x) => x.id === currentTheme()) || THEMES[0];
       toast(`화면 테마: ${cur.name}`);

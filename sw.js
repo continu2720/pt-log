@@ -1,6 +1,6 @@
 // 네트워크 우선, 실패·5xx 시 캐시 (헬스장 지하 등 오프라인 대비). 배포 시 수정 사항이 바로 반영된다.
 // Cloudflare Pages는 /index.html을 /로 리다이렉트하므로 정식 루트('./')만 프리캐시·폴백으로 쓴다.
-const CACHE = 'ptlog-v12';
+const CACHE = 'ptlog-v18';
 const FONT_CACHE = 'ptlog-fonts-98f6b84';
 const FONT_PREFIX = 'https://cdn.jsdelivr.net/gh/Freesentation/freesentation@98f6b841fca55a23fbb0f9eb91acda0e16a676ea/woff2/';
 const ASSETS = [
