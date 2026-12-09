@@ -534,6 +534,29 @@ export function isKakaoChat(text) {
   return false;
 }
 
+/** 나뉜 파일 이름 끝 번호: "Talk_2026.12.9 11:30-2.txt" → 2 (없으면 0) */
+const partNo = (name) => { const m = String(name).match(/-(\d+)\.txt$/i); return m ? +m[1] : 0; };
+
+/**
+ * 아이폰 카톡 내보내기처럼 여러 .txt로 나뉜 대화를 하나로 잇는다.
+ * 파일 이름 끝 번호(-1, -2, …) 순서로 붙이고, 두 번째 파일부터는 첫 메시지·날짜 줄 앞의 머리말
+ * (채팅방 이름, "저장한 날짜" 등)을 뺀다. 빼지 않으면 앞 파일 마지막 메시지 뒤에 붙어 버린다.
+ * @param {Array<{name: string, text: string}>} parts
+ */
+export function joinKakaoParts(parts) {
+  const sorted = [...parts].sort((a, b) => partNo(a.name) - partNo(b.name) || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  return sorted.map(({ text }, i) => {
+    const t = String(text ?? '').replace(/^﻿/, '').replace(/\r/g, '');
+    if (i === 0) return t.replace(/\n+$/, '');
+    const lines = t.split('\n');
+    const first = lines.findIndex((raw) => {
+      const line = raw.trim();
+      return KAKAO_PC_RE.test(line) || KAKAO_MOBILE_SYS_RE.test(line) || KAKAO_DAY_RE.test(line);
+    });
+    return (first < 0 ? lines : lines.slice(first)).join('\n').replace(/\n+$/, '');
+  }).filter(Boolean).join('\n');
+}
+
 /**
  * 카톡 대화 글 → 메시지 목록.
  * @returns {{room: string, messages: Array<{date: string|null, time: string, sender: string, text: string}>}}

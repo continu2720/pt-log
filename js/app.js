@@ -1,5 +1,6 @@
 import * as core from './core.js';
 import * as stats from './stats.js';
+import { unzip, isZip } from './unzip.js';
 
 // ---------- DOM 도우미 ----------
 
@@ -470,17 +471,33 @@ function pickJson() {
   });
 }
 
-/** 카톡 대화 내보내기 .txt 파일을 글로 읽는다. 취소하거나 못 읽으면 null */
+/**
+ * 카톡 대화 내보내기 파일을 글로 읽는다. 취소하거나 못 읽으면 null.
+ * - .txt 하나 또는 여러 개(아이폰처럼 -1, -2 …로 나뉜 것을 한 번에 고르면 순서대로 잇는다)
+ * - .zip(아이폰 메일 첨부): 안의 .txt를 꺼내 순서대로 잇는다
+ */
 function pickText() {
   return new Promise((resolve) => {
     document.querySelectorAll('input.pick-text').forEach((el) => el.remove());
-    const input = h('input', { class: 'pick-text', type: 'file', accept: '.txt,text/plain,application/octet-stream', hidden: true });
+    const input = h('input', { class: 'pick-text', type: 'file', multiple: true,
+      accept: '.txt,.zip,text/plain,application/zip,application/x-zip-compressed,application/octet-stream', hidden: true });
     let done = false;
     const finish = (v) => { if (done) return; done = true; input.remove(); resolve(v); };
     input.addEventListener('change', async () => {
-      const f = input.files[0];
-      if (!f) return finish(null);
-      try { finish(await f.text()); } catch { toast('파일을 읽지 못했습니다.'); finish(null); }
+      const files = [...input.files];
+      if (!files.length) return finish(null);
+      try {
+        const parts = [];
+        for (const f of files) {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          if (isZip(bytes)) {
+            const inner = await unzip(bytes, (name) => /\.txt$/i.test(name));
+            parts.push(...inner.map((x) => ({ name: x.name.split('/').pop(), text: new TextDecoder('utf-8').decode(x.data) })));
+          } else parts.push({ name: f.name, text: new TextDecoder('utf-8').decode(bytes) });
+        }
+        if (!parts.length) { toast('zip 안에 .txt 파일이 없습니다.'); return finish(null); }
+        finish(parts.length === 1 ? parts[0].text : core.joinKakaoParts(parts));
+      } catch (e) { toast(e?.message || '파일을 읽지 못했습니다.'); finish(null); }
     });
     input.addEventListener('cancel', () => finish(null));
     document.body.append(input);
@@ -1433,7 +1450,7 @@ function importView(presetMemberId) {
     h('label', null, '기준 날짜', dateIn),
     h('p', { class: 'hint' }, '카톡에 연도가 빠진 날짜(예: 12/2)의 연도를 정하는 기준입니다. 기준 날짜보다 한 달(31일) 넘게 뒤의 날짜는 작년으로 계산하며, 날짜가 없는 기록은 이 날짜로 저장됩니다. 대화 파일은 메시지를 보낸 날짜로 연도를 정합니다.'),
     h('div', { class: 'row' }, btn('💬 카톡 대화 파일 열기', openChatFile, 'grow')),
-    h('p', { class: 'hint' }, '카톡 채팅방 메뉴(≡) → 설정(⚙) → "대화 내용 내보내기" → "텍스트만 보내기"(PC는 "대화 내용 저장")로 받은 .txt 파일을 열면, 운동 기록 메시지만 골라 가져옵니다. 이미 있는 기록은 건너뛰므로 같은 대화를 나중에 다시 가져와도 새 기록만 추가됩니다.'),
+    h('p', { class: 'hint' }, '카톡 채팅방 메뉴(≡) → 설정(⚙) → "대화 내용 내보내기" → "텍스트만 보내기"(PC는 "대화 내용 저장")로 받은 .txt 파일을 열면(아이폰에서 메일로 받은 .zip도 그대로 열 수 있고, 여러 .txt로 나뉜 대화는 한꺼번에 고르면 순서대로 이어집니다), 운동 기록 메시지만 골라 가져옵니다. 이미 있는 기록은 건너뛰므로 같은 대화를 나중에 다시 가져와도 새 기록만 추가됩니다.'),
     text,
     h('label', { class: 'check' }, overwrite, '같은 날짜·부위 기록이 있으면 덮어쓰기'),
     btn('미리보기', previewParse, 'grow'),
@@ -1867,7 +1884,7 @@ function helpView() {
       h('h2', null, '2. 처음 시작하기'),
       stepList(
         [h('strong', null, '회원 추가: '), '홈 화면에서 회원 이름을 입력하고 ', h('strong', null, '추가'), '를 누르세요.'],
-        [h('strong', null, '예전 카톡 기록 불러오기 (선택): '), '기존에 카톡으로 보내둔 운동 기록이 있다면 ', h('strong', null, '카톡 기록 가져오기'), '에 여러 날짜를 한 번에 붙여넣고 ', h('strong', null, '미리보기 → 저장'), '을 누르세요. 카톡 채팅방의 ', h('strong', null, '대화 내용 내보내기'), '로 받은 .txt 파일을 ', h('strong', null, '카톡 대화 파일 열기'), '로 열면 운동 기록만 골라 한 번에 가져옵니다.'],
+        [h('strong', null, '예전 카톡 기록 불러오기 (선택): '), '기존에 카톡으로 보내둔 운동 기록이 있다면 ', h('strong', null, '카톡 기록 가져오기'), '에 여러 날짜를 한 번에 붙여넣고 ', h('strong', null, '미리보기 → 저장'), '을 누르세요. 카톡 채팅방의 ', h('strong', null, '대화 내용 내보내기'), '로 받은 .txt 파일(아이폰은 메일로 온 .zip 그대로)을 ', h('strong', null, '카톡 대화 파일 열기'), '로 열면 운동 기록만 골라 한 번에 가져옵니다.'],
         [h('strong', null, '오늘 운동 기록: '), '회원 화면에서 ', h('strong', null, '+ 오늘 운동 기록'), '을 누르면 바로 입력할 수 있습니다.'],
       )),
     h('section', { class: 'card help-card' },
